@@ -1,0 +1,34 @@
+.button {
+    position: fixed;
+    right: calc(24px + env(safe-area-inset-right, 0px));
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: #128c4a;
+    color: #fff;
+    box-shadow: 0 4px 16px #0003;
+    text-decoration: none;
+}
+
+.button:hover {
+    background: #0e713c;
+    text-decoration: none;
+}
+
+.button:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 4px;
+}
+
+@media (max-width: 760px) {
+    .button {
+        right: calc(16px + env(safe-area-inset-right, 0px));
+        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+        width: 56px;
+        height: 56px;
+    }
+}

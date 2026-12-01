@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import Script from 'next/script';
 import { SiteHeader } from '@/components/site-header';
+import { WhatsAppButton } from '@/components/whatsapp-button';
 import { getPublicProducts } from '@/server/public-products';
 import './globals.css';
 
@@ -29,6 +30,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
                 <Link href="/admin">Acceso equipo</Link>
             </nav>
         </div></footer>
+        <WhatsAppButton />
         <Script src="https://www.googletagmanager.com/gtag/js?id=G-MWNJE326EW" strategy="afterInteractive" />
         <Script id="google-analytics" strategy="afterInteractive">{`
             window.dataLayer = window.dataLayer || [];
