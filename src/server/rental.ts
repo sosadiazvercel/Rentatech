@@ -6,6 +6,8 @@ import {pool,transaction} from './db';
 import {HttpError} from './http';
 import {emailConfigured} from './email';
 import {minimumFor} from '@/lib/products';
+import {normalizeAssetCode} from '@/lib/inventory-qr';
+import {lookupInventoryItem} from './inventory-source';
 import {stageMail} from '@/lib/lead-email';
 import type {CatalogProduct} from '@/lib/catalog';
 import type {Staff} from './auth';
@@ -74,7 +76,7 @@ const cop=z.number().int().min(0).max(1000000000);
 const overrideSchema=z.object({transport:cop.optional(),hardware:cop.optional(),technicianUnit:cop.optional(),taxPercent:z.number().min(0).max(100).optional(),technicianCount:z.number().int().min(1).max(100).optional()}).strict();
 const command=z.discriminatedUnion('action',[
  z.object({action:z.literal('settings'),expectedId:z.uuid(),rules:rulesSchema,transport:cop.nullable()}),
- z.object({action:z.literal('asset'),id:z.uuid().optional(),equipment:z.string().max(40),code:z.string().trim().min(1).max(80),serial:z.string().trim().max(180),status:z.enum(['ready','maintenance','quarantine','retired','unverified']),condition:z.string().max(200),notes:z.string().max(2000)}),
+ z.object({action:z.literal('asset'),id:z.uuid().optional(),equipment:z.string().max(40),code:z.string().trim().min(1).max(80).transform(normalizeAssetCode),name:z.string().trim().max(300).default(''),inventoryId:z.string().max(80).optional(),serial:z.string().trim().max(180),status:z.enum(['ready','maintenance','quarantine','retired','unverified']),condition:z.string().max(200),notes:z.string().max(2000)}),
  z.object({action:z.literal('technician'),id:z.uuid().optional(),name:z.string().trim().min(2).max(180),phone:z.string().max(100),email:z.string().max(254),active:z.boolean(),cost4:cop.nullable(),cost8:cop.nullable(),notes:z.string().max(2000)}),
  z.object({action:z.literal('revise'),id:z.uuid(),request:requestSchema,overrides:overrideSchema}),
  z.object({action:z.literal('quoteStatus'),id:z.uuid(),status:z.enum(['quote_sent','cancelled'])}),
@@ -97,6 +99,8 @@ export async function assignStaff(db:DB,ids:string[],bookingId:string,from:Date,
 export async function mutate(raw:unknown,staff:Staff){
  if(staff.role!=='admin')fail('Solo el administrador puede modificar operaciones',403);
  const v=parse(command,raw);
+ const imported=v.action==='asset'&&v.inventoryId&&!v.id?await lookupInventoryItem(v.inventoryId):null;
+ if(v.action==='asset'&&imported){v.code=imported.id;v.name=imported.name;}
  try{return await transaction(async db=>{
   if(v.action==='settings'){
    await db.query('SELECT * FROM rental_settings WHERE id=true FOR UPDATE');const current=await getConfig(db);if(current.id!==v.expectedId)fail('La configuración cambió. Recarga antes de guardar.',409);
@@ -105,12 +109,14 @@ export async function mutate(raw:unknown,staff:Staff){
    await db.query("UPDATE transport_zone SET base_price=$1 WHERE name='Bogotá'",[v.transport]);await audit(db,staff,'pricing',id,'version_created',{rules:v.rules,transport:v.transport});return {id};
   }
   if(v.action==='asset'){
+   if((await db.query('SELECT id FROM inventory_unit WHERE (upper(btrim(asset_tag))=$1 OR source_inventory_id=$1) AND ($2::uuid IS NULL OR id<>$2::uuid)',[v.code,v.id??null])).rowCount)throw new HttpError(409,'ASSET_EXISTS',`El equipo ${v.code} ya está registrado en Rentatech.`);
    const e=(await db.query('SELECT id FROM equipment WHERE code=$1',[v.equipment])).rows[0];if(!e)fail('Producto inválido');
    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['inventory:'+e.id]);
    if(v.id){const old=(await db.query('SELECT * FROM inventory_unit WHERE id=$1 AND NOT is_fixture FOR UPDATE',[v.id])).rows[0];if(!old)fail('Activo no encontrado',404);if(old.equipment_id!==e.id)fail('El modelo de un activo existente no puede cambiar');
     if(v.status!=='ready'&&(await db.query('SELECT 1 FROM unit_allocation WHERE inventory_unit_id=$1 AND active AND upper(period)>now()',[v.id])).rowCount)fail('El equipo tiene una reserva activa. Cancélala o reasigna antes de retirarlo.',409);
-    await db.query('UPDATE inventory_unit SET asset_tag=$2,serial=$3,status=$4,condition=$5,notes=$6 WHERE id=$1',[v.id,v.code,v.serial||null,v.status,v.condition,v.notes]);await audit(db,staff,'asset',v.id,'updated',v);return {id:v.id};}
-   const id=randomUUID();await db.query('INSERT INTO inventory_unit(id,equipment_id,asset_tag,serial,status,condition,notes) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,e.id,v.code,v.serial||null,v.status,v.condition,v.notes]);await audit(db,staff,'asset',id,'created',v);return {id};
+    if(old.source_inventory_id&&(v.code!==old.source_inventory_id||v.name!==old.asset_name))fail('El ID y nombre originales del equipo importado no pueden cambiar.');
+    await db.query('UPDATE inventory_unit SET asset_tag=$2,serial=$3,status=$4,condition=$5,notes=$6,asset_name=$7 WHERE id=$1',[v.id,v.code,v.serial||null,v.status,v.condition,v.notes,v.name]);await audit(db,staff,'asset',v.id,'updated',v);return {id:v.id};}
+   const id=randomUUID();await db.query('INSERT INTO inventory_unit(id,equipment_id,asset_tag,serial,status,condition,notes,asset_name,source_inventory_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id,e.id,v.code,v.serial||null,v.status,v.condition,v.notes,v.name,imported?.id??null]);await audit(db,staff,'asset',id,'created',v);return {id};
   }
   if(v.action==='technician'){
    const id=v.id??randomUUID();
