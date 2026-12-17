@@ -5,8 +5,7 @@ import {parseInventoryQr} from '@/lib/inventory-qr';
 export async function lookupInventoryItem(value:string){
  let id:string;
  try{id=parseInventoryQr(value);}catch{throw new HttpError(422,'INVALID_INVENTORY_QR','Usa un QR de inventario o un ID de equipo válido.');}
- const project=process.env.INVENTORY_FIREBASE_PROJECT_ID;
- if(!project||!/^[a-z][a-z0-9-]{4,29}$/.test(project))throw new HttpError(503,'INVENTORY_NOT_CONFIGURED','Falta configurar la conexión con el inventario de SosaDiaz. Puedes registrar el equipo manualmente.');
+ const project='inventario-sosadiaz';
  let response:Response;
  try{
   response=await fetch(`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/inventoryItems/${encodeURIComponent(id)}?mask.fieldPaths=id&mask.fieldPaths=name`,{cache:'no-store',signal:AbortSignal.timeout(8000)});

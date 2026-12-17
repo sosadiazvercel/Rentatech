@@ -29,7 +29,6 @@ it('normalizes manual IDs and prevents duplicates across products, including con
  await expect(mutate({...asset,code:'qr-qa-001'},staff)).rejects.toMatchObject({status:409});
 });
 it('preserves source data on the server, blocks manual/QR duplicates and keeps imported identity immutable',async()=>{
- vi.stubEnv('INVENTORY_FIREBASE_PROJECT_ID','sosa-qr-test');
  const fetcher=vi.fn().mockResolvedValue(Response.json({fields:{id:{stringValue:'VR-QR-QA-001'},name:{stringValue:'Nombre original'}}}));vi.stubGlobal('fetch',fetcher);
  const imported=await mutate({...asset,code:'FAKE',name:'Fake name',inventoryId:'vr-qr-qa-001'},staff);
  const row=(await db.query('SELECT * FROM inventory_unit WHERE id=$1',[imported.id])).rows[0];

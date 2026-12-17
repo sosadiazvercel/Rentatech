@@ -17,7 +17,7 @@ El administrador selecciona el producto/modelo comercial de Rentatech. No se cre
 
 ## Configuración y despliegue
 
-1. Configurar `INVENTORY_FIREBASE_PROJECT_ID` en el servidor con el mismo proyecto que `NEXT_PUBLIC_FIREBASE_PROJECT_ID` de inventario-sosa. No necesita claves administrativas ni escribe en Firebase.
+1. La consulta usa el proyecto Firebase `inventario-sosadiaz`, definido en el código. No necesita claves administrativas ni escribe en Firebase.
 2. Aplicar `supabase/migrations/20261214000100_inventory_qr.sql` con el mecanismo de migraciones existente (`npm run db:migrate`; también se ejecuta al compilar). Si `MIGRATION_DATABASE_URL` está definida, ese mecanismo la usa.
 3. Desplegar la aplicación compilada. La cámara requiere HTTPS o localhost y permiso del usuario. Siempre se puede cargar una imagen o introducir el ID.
 
